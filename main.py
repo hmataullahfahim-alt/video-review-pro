@@ -2,7 +2,9 @@
 import sys
 import os
 import json
+import time
 from pathlib import Path
+
 import vlc
 
 from PySide6.QtCore import Qt, QTimer
@@ -40,10 +42,11 @@ class VideoReview(QMainWindow):
         self.deleted = 0
         self.reviewed = set()
         self.finished_current = False
+
         self.deleting = False
-        self.delete_attempts = 0
         self.delete_path = ""
         self.delete_index = -1
+        self.delete_attempts = 0
 
         self.instance = setup_vlc()
         self.player = self.instance.media_player_new()
@@ -109,6 +112,7 @@ class VideoReview(QMainWindow):
         self.seek = QSlider(Qt.Horizontal)
         self.seek.sliderReleased.connect(
             lambda: self.player.set_time(self.seek.value())
+            if self.player else None
         )
         timeline.addWidget(self.seek, 1)
 
@@ -122,7 +126,10 @@ class VideoReview(QMainWindow):
         self.volume = QSlider(Qt.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(80)
-        self.volume.valueChanged.connect(self.player.audio_set_volume)
+        self.volume.valueChanged.connect(
+            lambda v: self.player.audio_set_volume(v)
+            if self.player else None
+        )
         volrow.addWidget(self.volume)
         right.addLayout(volrow)
 
@@ -131,13 +138,45 @@ class VideoReview(QMainWindow):
 
         self.setCentralWidget(root)
 
+    def create_player(self):
+        self.instance = setup_vlc()
+        self.player = self.instance.media_player_new()
+        self.player.set_hwnd(int(self.video.winId()))
+        self.player.audio_set_volume(self.volume.value())
+
+    def close_player(self):
+        try:
+            self.player.stop()
+            media = self.player.get_media()
+            self.player.set_media(None)
+
+            # VLC media reference release
+            if media:
+                media.release()
+
+            self.player.release()
+        except Exception:
+            pass
+
+        self.player = None
+
+        try:
+            self.instance.release()
+        except Exception:
+            pass
+
+        self.instance = None
+
     def open_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "ভিডিও ফোল্ডার নির্বাচন")
+        folder = QFileDialog.getExistingDirectory(
+            self, "ভিডিও ফোল্ডার নির্বাচন"
+        )
 
         if not folder:
             return
 
-        self.stop_and_release_media()
+        self.close_player()
+        self.create_player()
 
         self.folder = folder
         self.files = sorted(
@@ -151,6 +190,7 @@ class VideoReview(QMainWindow):
         self.current = -1
         self.deleted = 0
         self.reviewed.clear()
+
         self.refresh()
 
         if self.files:
@@ -173,21 +213,8 @@ class VideoReview(QMainWindow):
             f"মোট: {len(self.files)} | দেখা: {len(self.reviewed)} | ডিলিট: {self.deleted}"
         )
 
-    def stop_and_release_media(self):
-        self.player.stop()
-
-        old_media = self.player.get_media()
-
-        self.player.set_media(None)
-
-        if old_media:
-            old_media.release()
-
     def play(self, index):
-        if self.deleting:
-            return
-
-        if not 0 <= index < len(self.files):
+        if self.deleting or not 0 <= index < len(self.files):
             return
 
         self.current = index
@@ -195,8 +222,8 @@ class VideoReview(QMainWindow):
         self.list.setCurrentRow(index)
 
         old_media = self.player.get_media()
-
         media = self.instance.media_new_path(self.files[index])
+
         self.player.set_media(media)
 
         if old_media:
@@ -228,20 +255,13 @@ class VideoReview(QMainWindow):
             self.player.play()
 
     def next(self):
-        if self.deleting:
-            return
-
-        if self.current + 1 < len(self.files):
+        if not self.deleting and self.current + 1 < len(self.files):
             self.play(self.current + 1)
 
     def previous(self):
-        if self.deleting:
-            return
-
-        if self.current > 0:
+        if not self.deleting and self.current > 0:
             self.play(self.current - 1)
 
-    # স্থায়ীভাবে ভিডিও ডিলিট
     def delete_video(self):
         if self.deleting or self.current < 0:
             return
@@ -253,71 +273,65 @@ class VideoReview(QMainWindow):
 
         self.status.setText("ভিডিও ডিলিট হচ্ছে...")
 
-        # VLC থেকে ভিডিওর সংযোগ সম্পূর্ণ বিচ্ছিন্ন
-        self.stop_and_release_media()
+        # Stop VLC completely and release file handles
+        self.close_player()
 
-        self.current = -1
-
-        # Windows ফাইল Lock ছাড়ার জন্য একটু সময়
-        QTimer.singleShot(400, self.try_delete)
+        # Give Windows time to release the file
+        QTimer.singleShot(1000, self.try_delete)
 
     def try_delete(self):
-        if not self.deleting:
-            return
-
         try:
-            # স্থায়ীভাবে ডিলিট
-            os.remove(self.delete_path)
+            if os.path.exists(self.delete_path):
+                os.remove(self.delete_path)
 
             old = self.delete_index
-
             self.files.pop(old)
             self.deleted += 1
 
             self.deleting = False
-            self.current = -1
 
+            # Recreate VLC after deletion
+            self.create_player()
             self.refresh()
 
             if self.files:
                 self.play(min(old, len(self.files) - 1))
             else:
-                self.status.setText("সব ভিডিও শেষ!")
                 self.current = -1
+                self.status.setText("সব ভিডিও শেষ!")
 
             self.save_session()
 
         except PermissionError:
             self.delete_attempts += 1
 
-            if self.delete_attempts < 20:
-                QTimer.singleShot(300, self.try_delete)
+            if self.delete_attempts < 15:
+                QTimer.singleShot(500, self.try_delete)
             else:
                 self.deleting = False
-                self.status.setText("ডিলিট করা যায়নি!")
+                self.create_player()
 
                 QMessageBox.critical(
                     self,
                     "Delete Error",
-                    "Windows ফাইলটি Lock করে রেখেছে।\n"
-                    "অন্য কোনো প্রোগ্রাম ফাইলটি ব্যবহার করছে কি না দেখুন।"
+                    "Windows এখনও ফাইলটি ব্যবহার করছে।\n"
+                    "অন্য কোনো প্রোগ্রাম ফাইলটি Lock করে রেখেছে।"
                 )
 
-                if self.files and 0 <= self.delete_index < len(self.files):
+                if self.files:
                     self.play(self.delete_index)
 
         except Exception as e:
             self.deleting = False
+            self.create_player()
 
-            QMessageBox.critical(
-                self, "Delete Error", str(e)
-            )
+            QMessageBox.critical(self, "Delete Error", str(e))
 
-            if self.files and 0 <= self.delete_index < len(self.files):
+            if self.files:
                 self.play(self.delete_index)
 
     def update_player(self):
-        if self.current < 0 or self.deleting:
+        if self.current < 0 or self.deleting or not self.player:
             return
 
         length = self.player.get_length()
@@ -333,7 +347,10 @@ class VideoReview(QMainWindow):
 
             self.elapsed.setText(self.clock(position))
 
-        if self.player.get_state() == vlc.State.Ended and not self.finished_current:
+        if (
+            self.player.get_state() == vlc.State.Ended
+            and not self.finished_current
+        ):
             self.finished_current = True
             self.reviewed.add(self.current)
             self.update_stats()
@@ -360,7 +377,6 @@ class VideoReview(QMainWindow):
             (Path.home() / "VideoReviewPro_session.json").write_text(
                 json.dumps(data), encoding="utf-8"
             )
-
         except Exception:
             pass
 
@@ -388,18 +404,18 @@ class VideoReview(QMainWindow):
 
                     if self.files:
                         self.play(
-                            min(max(data.get("current", 0), 0), len(self.files) - 1)
+                            min(
+                                max(data.get("current", 0), 0),
+                                len(self.files) - 1
+                            )
                         )
-
         except Exception:
             pass
 
     def closeEvent(self, event):
-        self.save_session()
         self.timer.stop()
-        self.stop_and_release_media()
-        self.player.release()
-        self.instance.release()
+        self.save_session()
+        self.close_player()
         event.accept()
 
 
