@@ -21,31 +21,65 @@ jobs:
           python-version: "3.11"
 
       - name: Install VLC
+        shell: powershell
         run: |
           choco install vlc -y --no-progress
+
+      - name: Verify VLC installation
+        shell: powershell
+        run: |
+          $vlc = "${env:ProgramFiles}\VideoLAN\VLC"
+
+          if (!(Test-Path "$vlc\libvlc.dll")) {
+            Write-Error "libvlc.dll not found"
+            exit 1
+          }
+
+          if (!(Test-Path "$vlc\libvlccore.dll")) {
+            Write-Error "libvlccore.dll not found"
+            exit 1
+          }
+
+          Write-Host "VLC installation verified"
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build EXE
+      - name: Build Windows EXE
+        shell: powershell
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name VideoReviewPro --collect-all PySide6 --collect-all vlc main.py
+          pyinstaller --noconfirm --clean --windowed --onedir `
+            --name VideoReviewPro `
+            --collect-all PySide6 `
+            --collect-all vlc `
+            main.py
 
-      - name: Copy VLC files
+      - name: Copy VLC Runtime
         shell: powershell
         run: |
           $vlc = "${env:ProgramFiles}\VideoLAN\VLC"
-          if (Test-Path $vlc) {
-            Copy-Item $vlc "dist\VideoReviewPro\VLC" -Recurse -Force
-          } else {
-            Write-Error "VLC installation not found"
+          $dest = "dist\VideoReviewPro\VLC"
+
+          New-Item -ItemType Directory -Force -Path $dest
+
+          Copy-Item "$vlc\*" $dest -Recurse -Force
+
+          if (!(Test-Path "$dest\libvlc.dll")) {
+            Write-Error "VLC DLL copy failed"
+            exit 1
           }
 
+          Write-Host "VLC runtime copied successfully"
+
       - name: Create ZIP
+        shell: powershell
         run: |
-          Compress-Archive -Path dist/VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip -Force
+          Compress-Archive `
+            -Path "dist\VideoReviewPro" `
+            -DestinationPath "VideoReviewPro-Windows.zip" `
+            -Force
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v6
@@ -53,3 +87,4 @@ jobs:
           name: VideoReviewPro-Windows
           path: VideoReviewPro-Windows.zip
           if-no-files-found: error
+          retention-days: 7
