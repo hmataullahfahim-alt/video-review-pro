@@ -24,35 +24,51 @@ jobs:
         run: |
           choco install vlc -y --no-progress
 
-      - name: Install Requirements
+      - name: Install Python Requirements
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build Application
+      - name: Check Files
+        shell: powershell
+        run: |
+          if (!(Test-Path "main.py")) {
+            throw "main.py not found"
+          }
+          if (!(Test-Path "requirements.txt")) {
+            throw "requirements.txt not found"
+          }
+
+      - name: Build EXE
         shell: powershell
         run: |
           $VLC = "$env:ProgramFiles\VideoLAN\VLC"
 
           if (!(Test-Path "$VLC\libvlc.dll")) {
-            throw "VLC libvlc.dll not found"
+            throw "VLC DLL not found"
           }
 
-          pyinstaller --noconfirm --clean --windowed --onedir `
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --windowed `
+            --onedir `
             --name VideoReviewPro `
-            --hidden-import=vlc `
             --collect-all PySide6 `
-            --add-binary "$VLC\libvlc.dll;." `
-            --add-binary "$VLC\libvlccore.dll;." `
-            --add-data "$VLC\plugins;plugins" `
+            --add-data "$VLC;VLC" `
             main.py
 
       - name: Create ZIP
+        shell: powershell
         run: |
-          Compress-Archive -Path dist/VideoReviewPro -DestinationPath VideoReviewPro.zip
+          Compress-Archive `
+            -Path "dist/VideoReviewPro/*" `
+            -DestinationPath "VideoReviewPro.zip" `
+            -Force
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: VideoReviewPro-Windows
           path: VideoReviewPro.zip
+          if-no-files-found: error
