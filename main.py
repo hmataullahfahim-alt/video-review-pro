@@ -3,10 +3,10 @@ import os
 import sys
 import json
 import shutil
-import ctypes
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QLabel, QListWidget,
@@ -21,15 +21,21 @@ else:
     BASE_DIR = Path(__file__).resolve().parent
 
 VLC_DIR = BASE_DIR / "VLC"
+PLUGIN_DIR = VLC_DIR / "plugins"
 
 if not (VLC_DIR / "libvlc.dll").exists():
     raise FileNotFoundError(
-        f"libvlc.dll পাওয়া যায়নি: {VLC_DIR}\n"
-        "VLC ফোল্ডার অ্যাপের পাশে থাকতে হবে।"
+        f"libvlc.dll পাওয়া যায়নি: {VLC_DIR}"
+    )
+
+if not PLUGIN_DIR.exists():
+    raise FileNotFoundError(
+        f"VLC plugins ফোল্ডার পাওয়া যায়নি: {PLUGIN_DIR}"
     )
 
 os.add_dll_directory(str(VLC_DIR))
 os.environ["PATH"] = str(VLC_DIR) + os.pathsep + os.environ.get("PATH", "")
+os.environ["VLC_PLUGIN_PATH"] = str(PLUGIN_DIR)
 
 import vlc
 
@@ -58,7 +64,7 @@ class VideoReviewPro(QMainWindow):
         self.session_data = self.load_session()
         self.player = None
         self.media = None
-        self.is_playing = False
+        self.instance = None
 
         self.build_ui()
         self.create_player()
@@ -69,7 +75,9 @@ class VideoReviewPro(QMainWindow):
         try:
             if SESSION_FILE.exists():
                 with open(SESSION_FILE, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    if "folders" in data:
+                        return data
         except Exception:
             pass
 
@@ -78,7 +86,12 @@ class VideoReviewPro(QMainWindow):
     def save_session(self):
         try:
             with open(SESSION_FILE, "w", encoding="utf-8") as f:
-                json.dump(self.session_data, f, ensure_ascii=False, indent=2)
+                json.dump(
+                    self.session_data,
+                    f,
+                    ensure_ascii=False,
+                    indent=2
+                )
         except Exception:
             pass
 
@@ -110,7 +123,9 @@ class VideoReviewPro(QMainWindow):
         top = QHBoxLayout()
 
         self.folder_label = QLabel("কোনো ফোল্ডার নির্বাচন করা হয়নি")
-        self.folder_label.setStyleSheet("font-size:16px;font-weight:bold;")
+        self.folder_label.setStyleSheet(
+            "font-size:16px;font-weight:bold;"
+        )
 
         open_btn = QPushButton("📂 Open Folder")
         open_btn.clicked.connect(self.open_folder)
@@ -142,8 +157,8 @@ class VideoReviewPro(QMainWindow):
 
         controls = QHBoxLayout()
 
-        self.play_btn = QPushButton("▶ Play")
-        self.play_btn.clicked.connect(self.toggle_play)
+        play_btn = QPushButton("▶ Play / Pause")
+        play_btn.clicked.connect(self.toggle_play)
 
         prev_btn = QPushButton("⏮ Previous")
         prev_btn.clicked.connect(self.previous_video)
@@ -152,7 +167,7 @@ class VideoReviewPro(QMainWindow):
         next_btn.clicked.connect(self.next_video)
 
         controls.addWidget(prev_btn)
-        controls.addWidget(self.play_btn)
+        controls.addWidget(play_btn)
         controls.addWidget(next_btn)
 
         player_layout.addLayout(controls)
@@ -217,12 +232,23 @@ class VideoReviewPro(QMainWindow):
     # ---------------- VLC ----------------
 
     def create_player(self):
-        self.instance = vlc.Instance("--no-video-title-show")
+
+        self.instance = vlc.Instance(
+            "--no-video-title-show",
+            f"--plugin-path={PLUGIN_DIR}"
+        )
+
+        if self.instance is None:
+            raise RuntimeError(
+                "VLC চালু হয়নি। VLC plugins লোড করতে সমস্যা হচ্ছে।"
+            )
+
         self.player = self.instance.media_player_new()
         self.player.set_hwnd(int(self.video_frame.winId()))
         self.player.audio_set_volume(80)
 
     def close_player(self):
+
         try:
             if self.player:
                 self.player.stop()
@@ -250,27 +276,25 @@ class VideoReviewPro(QMainWindow):
         self.player.audio_set_volume(self.volume_slider.value())
         self.player.play()
 
-        self.is_playing = True
-        self.play_btn.setText("⏸ Pause")
-
         self.info_label.setText(Path(path).name)
 
     def toggle_play(self):
+
         if not self.player:
             return
 
         if self.player.is_playing():
             self.player.pause()
-            self.play_btn.setText("▶ Play")
         else:
             self.player.play()
-            self.play_btn.setText("⏸ Pause")
 
     def change_volume(self, value):
+
         if self.player:
             self.player.audio_set_volume(value)
 
     def seek_video(self, value):
+
         if self.player:
             self.player.set_position(value / 1000)
 
@@ -293,7 +317,6 @@ class VideoReviewPro(QMainWindow):
         self.current_index = 0
 
         data = self.folder_data()
-
         self.reviewed = set(data.get("reviewed", []))
 
         self.files = sorted([
@@ -312,8 +335,10 @@ class VideoReviewPro(QMainWindow):
         self.folder_label.setText(str(self.folder))
 
         if not self.files:
-            self.info_label.setText("এই ফোল্ডারে কোনো ভিডিও পাওয়া যায়নি")
-            self.status_label.setText("0 videos")
+            self.info_label.setText(
+                "এই ফোল্ডারে কোনো ভিডিও পাওয়া যায়নি"
+            )
+            self.update_status()
             return
 
         self.current_index = min(
@@ -331,11 +356,10 @@ class VideoReviewPro(QMainWindow):
         if not self.files:
             return
 
-        if self.current_index < 0:
-            self.current_index = 0
-
-        if self.current_index >= len(self.files):
-            self.current_index = len(self.files) - 1
+        self.current_index = max(
+            0,
+            min(self.current_index, len(self.files) - 1)
+        )
 
         path = self.files[self.current_index]
 
@@ -380,6 +404,7 @@ class VideoReviewPro(QMainWindow):
             return
 
         source = self.files[self.current_index]
+
         keep_folder = self.folder / "KEEP"
         keep_folder.mkdir(exist_ok=True)
 
@@ -387,7 +412,9 @@ class VideoReviewPro(QMainWindow):
 
         if destination.exists():
             QMessageBox.warning(
-                self, "সমস্যা", "KEEP ফোল্ডারে একই নামের ফাইল আছে।"
+                self,
+                "সমস্যা",
+                "KEEP ফোল্ডারে একই নামের ফাইল আছে।"
             )
             return
 
@@ -435,6 +462,7 @@ class VideoReviewPro(QMainWindow):
     def finish_list_action(self, source, action):
 
         data = self.folder_data()
+
         data[action] = data.get(action, 0) + 1
 
         data["reviewed"] = list(
@@ -442,11 +470,12 @@ class VideoReviewPro(QMainWindow):
         )
 
         if source in self.files:
+            index = self.files.index(source)
             self.files.remove(source)
 
-        self.video_list.blockSignals(True)
-        self.video_list.takeItem(self.current_index)
-        self.video_list.blockSignals(False)
+            self.video_list.blockSignals(True)
+            self.video_list.takeItem(index)
+            self.video_list.blockSignals(False)
 
         if self.current_index >= len(self.files):
             self.current_index = max(0, len(self.files) - 1)
@@ -457,13 +486,11 @@ class VideoReviewPro(QMainWindow):
             self.play_current()
         else:
             self.info_label.setText("সব ভিডিও শেষ!")
-            self.status_label.setText("Review Complete")
+            self.update_status()
 
     # ---------------- COLORS / STATUS ----------------
 
     def update_list_colors(self):
-
-        from PySide6.QtGui import QColor
 
         for i in range(self.video_list.count()):
 
@@ -486,7 +513,7 @@ class VideoReviewPro(QMainWindow):
         data = self.folder_data()
 
         self.status_label.setText(
-            f"মোট ভিডিও: {len(self.files)} | "
+            f"মোট বাকি: {len(self.files)} | "
             f"দেখা হয়েছে: {len(data.get('reviewed', []))} | "
             f"KEEP: {data.get('kept', 0)} | "
             f"DELETE: {data.get('deleted', 0)}"
@@ -500,7 +527,8 @@ class VideoReviewPro(QMainWindow):
         self.close_player()
 
         try:
-            self.instance.release()
+            if self.instance:
+                self.instance.release()
         except Exception:
             pass
 
@@ -512,7 +540,6 @@ class VideoReviewPro(QMainWindow):
 if __name__ == "__main__":
 
     app = QApplication(sys.argv)
-
     app.setStyle("Fusion")
 
     window = VideoReviewPro()
