@@ -24,8 +24,7 @@ jobs:
 
       - name: Build application
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name VideoReviewPro main.py
-
+          pyinstaller --noconfirm --clean --windowed --onedir --collect-all PySide6 --name VideoReviewPro main.py
       - name: Package
         run: |
           Compress-Archive -Path dist\VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip
