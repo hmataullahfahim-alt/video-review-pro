@@ -1,0 +1,37 @@
+
+name: Build Video Review Pro
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install VLC
+        run: choco install vlc -y --no-progress
+
+      - name: Install dependencies
+        run: |
+          pip install PySide6 python-vlc send2trash pyinstaller
+
+      - name: Build application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name VideoReviewPro main.py
+
+      - name: Package
+        run: |
+          Compress-Archive -Path dist\VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoReviewPro-Windows
+          path: VideoReviewPro-Windows.zip
