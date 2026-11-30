@@ -3,44 +3,53 @@ name: Build Video Review Pro
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Install VLC
-        run: choco install vlc -y --no-progress
-
-      - name: Install dependencies
         run: |
-          pip install PySide6 python-vlc send2trash pyinstaller
+          choco install vlc -y --no-progress
 
-      - name: Build application
+      - name: Install Python dependencies
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --collect-all PySide6 --collect-all vlc --name VideoReviewPro main.py
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Bundle VLC
-        shell: pwsh
+      - name: Build EXE
         run: |
-          $vlc = "C:\Program Files\VideoLAN\VLC"
-          New-Item -ItemType Directory -Force -Path "dist\VideoReviewPro\VLC"
-          Copy-Item "$vlc\libvlc.dll" "dist\VideoReviewPro\VLC\"
-          Copy-Item "$vlc\libvlccore.dll" "dist\VideoReviewPro\VLC\"
-          Copy-Item "$vlc\plugins" "dist\VideoReviewPro\VLC\plugins" -Recurse
+          pyinstaller --noconfirm --clean --windowed --onedir --name VideoReviewPro --collect-all PySide6 --collect-all vlc main.py
 
-      - name: Package
+      - name: Copy VLC files
+        shell: powershell
         run: |
-          Compress-Archive -Path dist\VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip
+          $vlc = "${env:ProgramFiles}\VideoLAN\VLC"
+          if (Test-Path $vlc) {
+            Copy-Item $vlc "dist\VideoReviewPro\VLC" -Recurse -Force
+          } else {
+            Write-Error "VLC installation not found"
+          }
 
-      - name: Upload
-       - uses: actions/upload-artifact@v6
+      - name: Create ZIP
+        run: |
+          Compress-Archive -Path dist/VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip -Force
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v6
         with:
           name: VideoReviewPro-Windows
           path: VideoReviewPro-Windows.zip
+          if-no-files-found: error
