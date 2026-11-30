@@ -1,4 +1,4 @@
+
 PySide6
 python-vlc
-send2trash
 pyinstaller
