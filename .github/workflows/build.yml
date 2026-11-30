@@ -24,7 +24,17 @@ jobs:
 
       - name: Build application
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --collect-all PySide6 --name VideoReviewPro main.py
+          pyinstaller --noconfirm --clean --windowed --onedir --collect-all PySide6 --collect-all vlc --name VideoReviewPro main.py
+
+      - name: Bundle VLC
+        shell: pwsh
+        run: |
+          $vlc = "C:\Program Files\VideoLAN\VLC"
+          New-Item -ItemType Directory -Force -Path "dist\VideoReviewPro\VLC"
+          Copy-Item "$vlc\libvlc.dll" "dist\VideoReviewPro\VLC\"
+          Copy-Item "$vlc\libvlccore.dll" "dist\VideoReviewPro\VLC\"
+          Copy-Item "$vlc\plugins" "dist\VideoReviewPro\VLC\plugins" -Recurse
+
       - name: Package
         run: |
           Compress-Archive -Path dist\VideoReviewPro -DestinationPath VideoReviewPro-Windows.zip
