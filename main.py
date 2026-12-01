@@ -60,7 +60,6 @@ SESSION_FILE = Path.home() / "VideoReviewPro_session.json"
 # ==================================================
 
 class WorkerSignals(QObject):
-
     finished = Signal(object)
 
 
@@ -71,7 +70,6 @@ class WorkerSignals(QObject):
 class VideoReviewPro(QMainWindow):
 
     def __init__(self):
-
         super().__init__()
 
         self.setWindowTitle("Video Review Pro")
@@ -101,52 +99,37 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def load_session(self):
-
         try:
-
             if SESSION_FILE.exists():
-
-                with open(
-                    SESSION_FILE, "r", encoding="utf-8"
-                ) as f:
-
+                with open(SESSION_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
 
                     if "folders" in data:
                         return data
-
         except Exception:
             pass
 
         return {"folders": {}}
 
     def save_session(self):
-
         try:
-
-            with open(
-                SESSION_FILE, "w", encoding="utf-8"
-            ) as f:
-
+            with open(SESSION_FILE, "w", encoding="utf-8") as f:
                 json.dump(
                     self.session_data,
                     f,
                     ensure_ascii=False,
                     indent=2
                 )
-
         except Exception:
             pass
 
     def folder_data(self):
-
         if not self.folder:
             return {}
 
         key = str(self.folder.resolve())
 
         if key not in self.session_data["folders"]:
-
             self.session_data["folders"][key] = {
                 "reviewed": [],
                 "current": 0,
@@ -161,7 +144,6 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def build_ui(self):
-
         central = QWidget()
         self.setCentralWidget(central)
 
@@ -172,7 +154,6 @@ class VideoReviewPro(QMainWindow):
         self.folder_label = QLabel(
             "কোনো ফোল্ডার নির্বাচন করা হয়নি"
         )
-
         self.folder_label.setStyleSheet(
             "font-size:16px;font-weight:bold;"
         )
@@ -208,7 +189,6 @@ class VideoReviewPro(QMainWindow):
         self.position_slider.sliderMoved.connect(
             self.seek_video
         )
-
         player_layout.addWidget(self.position_slider)
 
         controls = QHBoxLayout()
@@ -229,7 +209,6 @@ class VideoReviewPro(QMainWindow):
         player_layout.addLayout(controls)
 
         volume_layout = QHBoxLayout()
-
         volume_layout.addWidget(QLabel("Volume"))
 
         self.volume_slider = QSlider(Qt.Horizontal)
@@ -240,7 +219,6 @@ class VideoReviewPro(QMainWindow):
         )
 
         volume_layout.addWidget(self.volume_slider)
-
         player_layout.addLayout(volume_layout)
 
         # VIDEO LIST
@@ -259,7 +237,6 @@ class VideoReviewPro(QMainWindow):
 
         splitter.addWidget(player_widget)
         splitter.addWidget(list_widget)
-
         splitter.setSizes([850, 350])
 
         main.addWidget(splitter, 1)
@@ -299,7 +276,6 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def create_instance(self):
-
         self.instance = vlc.Instance(
             "--no-video-title-show",
             f"--plugin-path={PLUGIN_DIR}"
@@ -309,7 +285,6 @@ class VideoReviewPro(QMainWindow):
             raise RuntimeError("VLC চালু হয়নি।")
 
     def create_player(self):
-
         if self.player is not None:
             return
 
@@ -324,7 +299,6 @@ class VideoReviewPro(QMainWindow):
         )
 
     def release_video(self):
-
         player = self.player
         media = self.media
 
@@ -332,7 +306,6 @@ class VideoReviewPro(QMainWindow):
         self.media = None
 
         if player:
-
             try:
                 player.stop()
             except Exception:
@@ -349,7 +322,6 @@ class VideoReviewPro(QMainWindow):
                 pass
 
         if media:
-
             try:
                 media.release()
             except Exception:
@@ -358,14 +330,10 @@ class VideoReviewPro(QMainWindow):
         self.position_slider.setValue(0)
 
     def play_file(self, path):
-
         self.release_video()
         self.create_player()
 
-        self.media = self.instance.media_new(
-            str(path)
-        )
-
+        self.media = self.instance.media_new(str(path))
         self.player.set_media(self.media)
 
         self.player.audio_set_volume(
@@ -373,37 +341,29 @@ class VideoReviewPro(QMainWindow):
         )
 
         self.player.play()
-
         self.info_label.setText(path.name)
 
     def toggle_play(self):
-
         if self.busy or not self.player:
             return
 
         try:
-
             if self.player.is_playing():
                 self.player.pause()
             else:
                 self.player.play()
-
         except Exception:
             pass
 
     def change_volume(self, value):
-
         if self.player:
-
             try:
                 self.player.audio_set_volume(value)
             except Exception:
                 pass
 
     def seek_video(self, value):
-
         if self.player:
-
             try:
                 self.player.set_position(value / 1000)
             except Exception:
@@ -414,7 +374,6 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def open_folder(self):
-
         if self.busy:
             return
 
@@ -429,16 +388,12 @@ class VideoReviewPro(QMainWindow):
         self.release_video()
 
         self.folder = Path(folder)
-
         self.files = []
         self.reviewed = set()
         self.current_index = 0
 
         data = self.folder_data()
-
-        self.reviewed = set(
-            data.get("reviewed", [])
-        )
+        self.reviewed = set(data.get("reviewed", []))
 
         self.files = sorted(
             [
@@ -460,11 +415,9 @@ class VideoReviewPro(QMainWindow):
         self.folder_label.setText(str(self.folder))
 
         if not self.files:
-
             self.info_label.setText(
                 "এই ফোল্ডারে কোনো ভিডিও পাওয়া যায়নি"
             )
-
             self.update_status()
             return
 
@@ -481,24 +434,18 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def play_current(self):
-
         if not self.files or self.busy:
             return
 
         self.current_index = max(
             0,
-            min(
-                self.current_index,
-                len(self.files) - 1
-            )
+            min(self.current_index, len(self.files) - 1)
         )
 
         path = self.files[self.current_index]
 
         self.video_list.blockSignals(True)
-        self.video_list.setCurrentRow(
-            self.current_index
-        )
+        self.video_list.setCurrentRow(self.current_index)
         self.video_list.blockSignals(False)
 
         self.play_file(path)
@@ -507,32 +454,26 @@ class VideoReviewPro(QMainWindow):
         data["current"] = self.current_index
 
         self.save_session()
-
         self.update_list_colors()
         self.update_status()
 
     def next_video(self):
-
         if self.busy:
             return
 
         if self.current_index < len(self.files) - 1:
-
             self.current_index += 1
             self.play_current()
 
     def previous_video(self):
-
         if self.busy:
             return
 
         if self.current_index > 0:
-
             self.current_index -= 1
             self.play_current()
 
     def list_selected(self, row):
-
         if self.busy:
             return
 
@@ -547,31 +488,23 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def run_file_worker(self, source, destination, action):
-
-        # VLC player/media GUI Thread থেকে আলাদা করা
         player = self.player
         media = self.media
 
         self.player = None
         self.media = None
-
         self.position_slider.setValue(0)
 
         signals = WorkerSignals()
-
         self.worker_signals = signals
 
-        signals.finished.connect(
-            self.worker_finished
-        )
+        signals.finished.connect(self.worker_finished)
 
         def worker():
-
             error = None
 
             # VLC বন্ধ ও রিলিজ
             if player:
-
                 try:
                     player.stop()
                 except Exception:
@@ -582,7 +515,6 @@ class VideoReviewPro(QMainWindow):
                 except Exception:
                     pass
 
-                # VLC-কে decoder বন্ধের সময় দেওয়া
                 time.sleep(0.4)
 
                 try:
@@ -591,7 +523,6 @@ class VideoReviewPro(QMainWindow):
                     pass
 
             if media:
-
                 try:
                     media.release()
                 except Exception:
@@ -599,13 +530,9 @@ class VideoReviewPro(QMainWindow):
 
             # ফাইল অপারেশন
             try:
-
                 if action == "delete":
-
                     for attempt in range(12):
-
                         try:
-
                             if source.exists():
                                 source.unlink()
 
@@ -613,25 +540,19 @@ class VideoReviewPro(QMainWindow):
                             break
 
                         except PermissionError:
-
                             error = (
                                 "ফাইলটি এখনও Windows দ্বারা "
                                 "ব্যবহৃত হচ্ছে।"
                             )
-
                             time.sleep(0.5)
 
                         except Exception as e:
-
                             error = str(e)
                             break
 
                 elif action == "keep":
-
                     for attempt in range(12):
-
                         try:
-
                             shutil.move(
                                 str(source),
                                 str(destination)
@@ -641,36 +562,29 @@ class VideoReviewPro(QMainWindow):
                             break
 
                         except PermissionError:
-
                             error = (
                                 "ফাইলটি এখনও Windows দ্বারা "
                                 "ব্যবহৃত হচ্ছে।"
                             )
-
                             time.sleep(0.5)
 
                         except Exception as e:
-
                             error = str(e)
                             break
 
             except Exception as e:
-
                 error = str(e)
 
-            signals.finished.emit(
-                {
-                    "source": source,
-                    "action": action,
-                    "error": error
-                }
-            )
+            signals.finished.emit({
+                "source": source,
+                "action": action,
+                "error": error
+            })
 
         self.worker_thread = threading.Thread(
             target=worker,
             daemon=True
         )
-
         self.worker_thread.start()
 
     # ==================================================
@@ -678,7 +592,6 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def keep_video(self):
-
         if self.busy or not self.files:
             return
 
@@ -688,72 +601,48 @@ class VideoReviewPro(QMainWindow):
 
         try:
             keep_folder.mkdir(exist_ok=True)
-
         except Exception as e:
-
             QMessageBox.critical(
-                self,
-                "KEEP Error",
-                str(e)
+                self, "KEEP Error", str(e)
             )
             return
 
         destination = keep_folder / source.name
 
         if destination.exists():
-
             QMessageBox.warning(
                 self,
                 "সমস্যা",
                 "KEEP ফোল্ডারে একই নামের ফাইল আছে।"
             )
-
             return
 
         self.busy = True
-
         self.status_label.setText(
             "KEEP হচ্ছে... অ্যাপ সচল থাকবে"
         )
 
         self.run_file_worker(
-            source,
-            destination,
-            "keep"
+            source, destination, "keep"
         )
 
     # ==================================================
-    # DELETE
+    # DELETE - NO CONFIRMATION
     # ==================================================
 
     def delete_video(self):
-
         if self.busy or not self.files:
             return
 
         source = self.files[self.current_index]
 
-        answer = QMessageBox.question(
-            self,
-            "Delete Confirmation",
-            "ভিডিওটি স্থায়ীভাবে ডিলিট করবেন?\n\n"
-            + source.name,
-            QMessageBox.Yes | QMessageBox.No
-        )
-
-        if answer != QMessageBox.Yes:
-            return
-
         self.busy = True
-
         self.status_label.setText(
             "DELETE হচ্ছে... অ্যাপ সচল থাকবে"
         )
 
         self.run_file_worker(
-            source,
-            None,
-            "delete"
+            source, None, "delete"
         )
 
     # ==================================================
@@ -761,7 +650,6 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def worker_finished(self, result):
-
         self.busy = False
         self.worker_thread = None
 
@@ -770,11 +658,8 @@ class VideoReviewPro(QMainWindow):
         error = result["error"]
 
         if error is not None:
-
             QMessageBox.critical(
-                self,
-                "File Error",
-                str(error)
+                self, "File Error", str(error)
             )
 
             if self.files:
@@ -783,25 +668,16 @@ class VideoReviewPro(QMainWindow):
             return
 
         if action == "keep":
-
-            self.finish_list_action(
-                source,
-                "kept"
-            )
+            self.finish_list_action(source, "kept")
 
         elif action == "delete":
-
-            self.finish_list_action(
-                source,
-                "deleted"
-            )
+            self.finish_list_action(source, "deleted")
 
     # ==================================================
     # LIST UPDATE
     # ==================================================
 
     def finish_list_action(self, source, action):
-
         data = self.folder_data()
 
         data[action] = data.get(action, 0) + 1
@@ -812,43 +688,29 @@ class VideoReviewPro(QMainWindow):
         )
 
         if source in self.files:
-
             index = self.files.index(source)
-
             self.files.pop(index)
 
             self.video_list.blockSignals(True)
-
             self.video_list.takeItem(index)
-
             self.video_list.blockSignals(False)
 
             if index < self.current_index:
                 self.current_index -= 1
 
         if self.current_index >= len(self.files):
-
             self.current_index = max(
-                0,
-                len(self.files) - 1
+                0, len(self.files) - 1
             )
 
         data["current"] = self.current_index
-
         self.save_session()
 
         if self.files:
-
             self.play_current()
-
         else:
-
             self.release_video()
-
-            self.info_label.setText(
-                "সব ভিডিও শেষ!"
-            )
-
+            self.info_label.setText("সব ভিডিও শেষ!")
             self.update_status()
 
     # ==================================================
@@ -856,53 +718,31 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def update_list_colors(self):
-
         for i in range(self.video_list.count()):
-
             item = self.video_list.item(i)
 
             if i == self.current_index:
-
-                item.setBackground(
-                    QColor("#b8860b")
-                )
-
-                item.setForeground(
-                    QColor("white")
-                )
+                item.setBackground(QColor("#b8860b"))
+                item.setForeground(QColor("white"))
 
             elif self.files[i].name in self.reviewed:
-
-                item.setBackground(
-                    QColor("#173b66")
-                )
-
-                item.setForeground(
-                    QColor("white")
-                )
+                item.setBackground(QColor("#173b66"))
+                item.setForeground(QColor("white"))
 
             else:
-
-                item.setBackground(
-                    QColor("#303030")
-                )
-
-                item.setForeground(
-                    QColor("white")
-                )
+                item.setBackground(QColor("#303030"))
+                item.setForeground(QColor("white"))
 
     # ==================================================
     # STATUS
     # ==================================================
 
     def update_status(self):
-
         data = self.folder_data()
 
         self.status_label.setText(
             f"বাকি: {len(self.files)} | "
-            f"দেখা হয়েছে: "
-            f"{len(data.get('reviewed', []))} | "
+            f"দেখা হয়েছে: {len(data.get('reviewed', []))} | "
             f"KEEP: {data.get('kept', 0)} | "
             f"DELETE: {data.get('deleted', 0)}"
         )
@@ -912,29 +752,22 @@ class VideoReviewPro(QMainWindow):
     # ==================================================
 
     def closeEvent(self, event):
-
         if self.busy:
-
             QMessageBox.warning(
                 self,
                 "অপেক্ষা করুন",
                 "ফাইল অপারেশন চলছে। কাজ শেষ হলে বন্ধ করুন।"
             )
-
             event.ignore()
             return
 
         self.save_session()
-
         self.release_video()
 
         try:
-
             if self.instance:
-
                 self.instance.release()
                 self.instance = None
-
         except Exception:
             pass
 
@@ -946,9 +779,7 @@ class VideoReviewPro(QMainWindow):
 # ==================================================
 
 if __name__ == "__main__":
-
     app = QApplication(sys.argv)
-
     app.setStyle("Fusion")
 
     window = VideoReviewPro()
