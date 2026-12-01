@@ -28,15 +28,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build EXE
+      - name: Build Application
         shell: powershell
         run: |
-          $VLC = "$env:ProgramFiles\VideoLAN\VLC"
-
-          if (!(Test-Path "$VLC\libvlc.dll")) {
-            throw "VLC DLL not found"
-          }
-
           python -m PyInstaller `
             --noconfirm `
             --clean `
@@ -45,8 +39,32 @@ jobs:
             --contents-directory "." `
             --name VideoReviewPro `
             --collect-all PySide6 `
-            --add-data "$VLC;VLC" `
             main.py
+
+      - name: Copy VLC Files
+        shell: powershell
+        run: |
+          $VLC = "$env:ProgramFiles\VideoLAN\VLC"
+
+          if (!(Test-Path "$VLC\libvlc.dll")) {
+            throw "libvlc.dll not found"
+          }
+
+          if (!(Test-Path "$VLC\plugins")) {
+            throw "VLC plugins not found"
+          }
+
+          New-Item -ItemType Directory -Force -Path "dist/VideoReviewPro/VLC" | Out-Null
+
+          Copy-Item "$VLC/*" "dist/VideoReviewPro/VLC/" -Recurse -Force
+
+          if (!(Test-Path "dist/VideoReviewPro/VLC/libvlc.dll")) {
+            throw "Copy failed: libvlc.dll"
+          }
+
+          if (!(Test-Path "dist/VideoReviewPro/VLC/plugins")) {
+            throw "Copy failed: VLC plugins"
+          }
 
       - name: Create ZIP
         shell: powershell
