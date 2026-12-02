@@ -1,4 +1,4 @@
-
+```python
 import os
 import sys
 import json
@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QObject, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QLabel, QListWidget,
@@ -91,6 +91,16 @@ class VideoReviewPro(QMainWindow):
         self.worker_signals = None
 
         self.build_ui()
+
+        # KEYBOARD SHORTCUTS
+        self.delete_shortcut = QShortcut(QKeySequence(Qt.Key_Delete), self)
+        self.delete_shortcut.setContext(Qt.ApplicationShortcut)
+        self.delete_shortcut.activated.connect(self.delete_video)
+
+        self.next_shortcut = QShortcut(QKeySequence(Qt.Key_Right), self)
+        self.next_shortcut.setContext(Qt.ApplicationShortcut)
+        self.next_shortcut.activated.connect(self.next_video)
+
         self.create_instance()
         self.create_player()
 
@@ -368,8 +378,7 @@ class VideoReviewPro(QMainWindow):
                 self.player.set_position(value / 1000)
             except Exception:
                 pass
-
-    # ==================================================
+                    # ==================================================
     # FOLDER
     # ==================================================
 
@@ -644,8 +653,7 @@ class VideoReviewPro(QMainWindow):
         self.run_file_worker(
             source, None, "delete"
         )
-
-    # ==================================================
+            # ==================================================
     # WORKER RESULT
     # ==================================================
 
