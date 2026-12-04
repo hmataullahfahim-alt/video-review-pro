@@ -89,20 +89,24 @@ def find_caption_companion(video_path):
 
 
 def move_files_to_recycle_bin(paths):
-    """
-    Move one or more files to the Windows Recycle Bin using the Shell API.
-    This does not permanently delete files.
-    Raises RuntimeError if Windows reports a failure or cancellation.
-    """
+    """Move files to the Windows Recycle Bin (never permanently delete)."""
     if os.name != "nt":
         raise RuntimeError("Recycle Bin অপারেশন শুধুমাত্র Windows-এ সমর্থিত।")
 
-    existing_paths = [Path(p) for p in paths if Path(p).exists()]
+    existing_paths = []
+    for item in paths:
+        path = Path(item)
+        if path.exists():
+            existing_paths.append(str(path.resolve()))
+
     if not existing_paths:
         raise FileNotFoundError("মুছে ফেলার মতো কোনো ফাইল পাওয়া যায়নি।")
 
-    # SHFILEOPSTRUCTW requires a double-NUL-terminated multi-string.
-    from_buffer = "\\0".join(str(p.resolve()) for p in existing_paths) + "\\0\\0"
+    # SHFileOperationW needs a double-NUL-terminated list. Keep the buffer
+    # alive for the full native call; passing a temporary Python string can
+    # produce invalid native pointers on some Windows/Python combinations.
+    from_text = "\0".join(existing_paths) + "\0\0"
+    from_buffer = ctypes.create_unicode_buffer(from_text)
 
     class SHFILEOPSTRUCTW(ctypes.Structure):
         _fields_ = [
@@ -119,19 +123,30 @@ def move_files_to_recycle_bin(paths):
     operation = SHFILEOPSTRUCTW()
     operation.hwnd = None
     operation.wFunc = 3  # FO_DELETE
-    operation.pFrom = from_buffer
+    operation.pFrom = ctypes.cast(from_buffer, wintypes.LPCWSTR)
     operation.pTo = None
-    operation.fFlags = 0x0040 | 0x0010 | 0x0004 | 0x0400
-    # FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+    # Keep flags minimal: allow undo means Recycle Bin; suppress confirmation.
+    # Avoid FOF_SILENT / FOF_NOERRORUI, which can mask shell-level failures.
+    operation.fFlags = 0x0040 | 0x0010  # FOF_ALLOWUNDO | FOF_NOCONFIRMATION
     operation.fAnyOperationsAborted = False
     operation.hNameMappings = None
     operation.lpszProgressTitle = None
 
-    result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.SHFileOperationW.argtypes = [ctypes.POINTER(SHFILEOPSTRUCTW)]
+    shell32.SHFileOperationW.restype = ctypes.c_int
+    result = shell32.SHFileOperationW(ctypes.byref(operation))
+
     if result != 0:
-        raise OSError(result, f"Windows Recycle Bin operation failed (code {result}).")
+        raise OSError(
+            result,
+            f"Windows Recycle Bin operation failed (code {result}). "
+            "ফাইলটি Recycle Bin-এ পাঠানো যায়নি।"
+        )
     if operation.fAnyOperationsAborted:
-        raise RuntimeError("Windows বাতিল করেছে; Recycle Bin অপারেশন সম্পূর্ণ হয়নি।")
+        raise RuntimeError(
+            "Windows অপারেশন বাতিল করেছে; ফাইল Recycle Bin-এ পাঠানো সম্পূর্ণ হয়নি।"
+        )
 
 
 
